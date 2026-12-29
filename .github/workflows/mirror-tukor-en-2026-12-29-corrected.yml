@@ -1,0 +1,97 @@
+name: mirror-tukor-en-2026-12-29-corrected
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/mirror-tukor-en-2026-12-29-corrected.yml
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: mirror-tukor-en-2026-12-29
+  cancel-in-progress: false
+jobs:
+  mirror:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Download and verify corrected videos
+        run: |
+          set -euo pipefail
+          fetch_video() {
+            local id="$1" name="$2" expected="$3"
+            local dest="tukor-en-2026-12-29/$name"
+            if [ -e "$dest" ] || [ -L "$dest" ]; then
+              echo "Refusing to overwrite existing file: $dest"
+              exit 1
+            fi
+            curl --fail --location --retry 3 --max-time 300 \
+              "https://drive.usercontent.google.com/download?id=$id&export=download&confirm=t" \
+              --output "/tmp/$name"
+            echo "$expected  /tmp/$name" | sha256sum --check --strict
+            local size
+            size=$(stat -c %s "/tmp/$name")
+            if [ "$size" -ge 100000000 ]; then
+              echo "File exceeds size limit: $name"
+              exit 1
+            fi
+          }
+          fetch_video 1dQgv53Yk6cXAB2rNL0rGIaxhna5apN3f A_Tukor_En_HU_v2.mp4 0f4c9b7d061f8fd4ec5bc83a7fe5b3f102bbf7dfae42c6864740798364bf1263
+          fetch_video 16xqNj4iHKtlwMgTt3eVnmUfuFGo00aXR A_Tukor_En_EN_narration_HU_subs_v2.mp4 44eb4bed68b3ca646d10b8d0249f937c5c81a55d6fb300edf9726e4363d45bae
+          fetch_video 1U48PwyrJjWxjDE24sqDoybQmthc_uOc- The_Mirror_Self_EN_subtitled_v3.mp4 25b1c59ce7ff78b793967a86e4f2f61ec7dbc58401f1ac1376fcdc5c7eae8b39
+      - name: Commit corrected videos and append README
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for attempt in 1 2 3; do
+            git fetch origin main
+            git checkout -B main origin/main
+            for name in A_Tukor_En_HU_v2.mp4 A_Tukor_En_EN_narration_HU_subs_v2.mp4 The_Mirror_Self_EN_subtitled_v3.mp4; do
+              dest="tukor-en-2026-12-29/$name"
+              if [ -e "$dest" ] || [ -L "$dest" ]; then
+                echo "Refusing to overwrite existing file: $dest"
+                exit 1
+              fi
+              cp -n -- "/tmp/$name" "$dest"
+              git add -- "$dest"
+            done
+            readme="tukor-en-2026-12-29/README.md"
+            test -f "$readme"
+            if grep -Fq '## Javított kiadások / Corrected editions — 2026-12-29 18:14' "$readme"; then
+              echo "README section already exists"
+              exit 1
+            fi
+            if [ -n "$(tail -c 1 "$readme")" ]; then
+              echo "README does not end with a newline; stopping to preserve existing text"
+              exit 1
+            fi
+            cat >> "$readme" <<'README_SECTION'
+
+          ## Javított kiadások / Corrected editions — 2026-12-29 18:14
+
+          A javított kiadások új fájlként kerültek fel, a korábbi videók megmaradtak. A fenti két eredeti Google Drive-link már a javított feliratú mesterfájlokat tartalmazza.
+
+          The corrected editions were added as new files; the earlier videos are preserved. The two original Google Drive links above now contain the master files with corrected subtitles.
+
+          - [A_Tukor_En_HU_v2.mp4](A_Tukor_En_HU_v2.mp4) — Magyar narráció és javított magyar felirat / Hungarian narration and corrected Hungarian subtitles — [Google Drive](https://drive.google.com/file/d/1dQgv53Yk6cXAB2rNL0rGIaxhna5apN3f/view)
+          - [A_Tukor_En_EN_narration_HU_subs_v2.mp4](A_Tukor_En_EN_narration_HU_subs_v2.mp4) — Angol narráció és javított magyar felirat / English narration and corrected Hungarian subtitles — [Google Drive](https://drive.google.com/file/d/16xqNj4iHKtlwMgTt3eVnmUfuFGo00aXR/view)
+          - [The_Mirror_Self_EN_subtitled_v3.mp4](The_Mirror_Self_EN_subtitled_v3.mp4) — Harmadik kiadás: angol narráció, angol felirat és angol zárókártya / Third edition: English narration, English subtitles and English end card — [Google Drive](https://drive.google.com/file/d/1U48PwyrJjWxjDE24sqDoybQmthc_uOc-/view)
+          README_SECTION
+            git add -- "$readme"
+            git diff --cached --name-status
+            if git diff --cached --name-status | grep -v $'^M\ttukor-en-2026-12-29/README\.md$' | grep -qv '^A'; then
+              echo "Unexpected non-additive change"
+              exit 1
+            fi
+            git commit -m "Add corrected A Tükör Én / The Mirror Self editions (additive)"
+            if git push origin HEAD:main; then
+              exit 0
+            fi
+            sleep 2
+          done
+          exit 1
