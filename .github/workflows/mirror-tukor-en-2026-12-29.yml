@@ -1,0 +1,74 @@
+name: mirror-tukor-en-2026-12-29
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/mirror-tukor-en-2026-12-29.yml
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: mirror-tukor-en-2026-12-29
+  cancel-in-progress: false
+jobs:
+  mirror:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Download and verify videos
+        run: |
+          set -euo pipefail
+          fetch_video() {
+            local id="$1" name="$2" expected="$3"
+            local dest="tukor-en-2026-12-29/$name"
+            if [ -e "$dest" ]; then
+              echo "Refusing to overwrite existing file: $dest"
+              exit 1
+            fi
+            curl --fail --location --retry 3 --max-time 300 \
+              "https://drive.usercontent.google.com/download?id=$id&export=download&confirm=t" \
+              --output "/tmp/$name"
+            echo "$expected  /tmp/$name" | sha256sum --check --strict
+            local size
+            size=$(stat -c %s "/tmp/$name")
+            if [ "$size" -ge 100000000 ]; then
+              echo "File exceeds size limit: $name"
+              exit 1
+            fi
+            ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height -of default=nw=1 "/tmp/$name"
+          }
+          fetch_video 1dQgv53Yk6cXAB2rNL0rGIaxhna5apN3f A_Tukor_En_HU_Nexis_Flare_Muse.mp4 d8daed8922551df4117dbfeedc82cc9a2059e3113191e27144f9b51802ac0363
+          fetch_video 16xqNj4iHKtlwMgTt3eVnmUfuFGo00aXR A_Tukor_En_Nexis_Flare_Muse.mp4 0ebfdf520beb4f8ee0926010e4bb276e36f0ae2bf39683dfe6b40f0078756cbf
+      - name: Commit videos without overwriting files
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for attempt in 1 2 3; do
+            git fetch origin main
+            git checkout -B main origin/main
+            for name in A_Tukor_En_HU_Nexis_Flare_Muse.mp4 A_Tukor_En_Nexis_Flare_Muse.mp4; do
+              dest="tukor-en-2026-12-29/$name"
+              if [ -e "$dest" ]; then
+                echo "Refusing to overwrite existing file: $dest"
+                exit 1
+              fi
+              cp "/tmp/$name" "$dest"
+              git add -- "$dest"
+            done
+            git diff --cached --name-status
+            if git diff --cached --name-status | grep -qv '^A'; then
+              echo "Unexpected non-additive change"
+              exit 1
+            fi
+            git commit -m "Add A Tükör Én / The Mirror Self videos by Nexis Flare Muse (additive)"
+            if git push origin HEAD:main; then
+              exit 0
+            fi
+            sleep 2
+          done
+          exit 1
