@@ -39,7 +39,6 @@ jobs:
               echo "File exceeds size limit: $name"
               exit 1
             fi
-            ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height -of default=nw=1 "/tmp/$name"
           }
           fetch_video 1dQgv53Yk6cXAB2rNL0rGIaxhna5apN3f A_Tukor_En_HU_Nexis_Flare_Muse.mp4 d8daed8922551df4117dbfeedc82cc9a2059e3113191e27144f9b51802ac0363
           fetch_video 16xqNj4iHKtlwMgTt3eVnmUfuFGo00aXR A_Tukor_En_Nexis_Flare_Muse.mp4 0ebfdf520beb4f8ee0926010e4bb276e36f0ae2bf39683dfe6b40f0078756cbf
